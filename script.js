@@ -1,82 +1,105 @@
-// Esperar a que el DOM cargue completamente
-document.addEventListener("DOMContentLoaded", () => {
-    
-    // 1. Manejo del menú móvil
-    const mobileMenuBtn = document.querySelector('.mobile-menu-btn');
-    const mobileNav = document.querySelector('.mobile-nav');
-    const mobileLinks = document.querySelectorAll('.mobile-nav-links a');
-
-    if (mobileMenuBtn && mobileNav) {
-        mobileMenuBtn.addEventListener('click', () => {
-            mobileNav.classList.toggle('open');
-            // Animar el icono de hamburguesa
-            mobileMenuBtn.classList.toggle('active');
-        });
-
-        // Cerrar menú al hacer clic en un enlace
-        mobileLinks.forEach(link => {
-            link.addEventListener('click', () => {
-                mobileNav.classList.remove('open');
-                mobileMenuBtn.classList.remove('active');
-            });
-        });
-    }
-
-    // 2. Resaltar enlace activo en navegación de escritorio
-    const sections = document.querySelectorAll('section');
-    const navLinks = document.querySelectorAll('.desktop-nav .nav-links a');
-
-    window.addEventListener('scroll', () => {
-        let current = '';
-        sections.forEach(section => {
-            const sectionTop = section.offsetTop;
-            const sectionHeight = section.clientHeight;
-            if (scrollY >= (sectionTop - 200)) {
-                current = section.getAttribute('id');
-            }
-        });
-
-        navLinks.forEach(link => {
-            link.classList.remove('active');
-            if (link.getAttribute('href') === `#${current}`) {
-                link.classList.add('active');
-            }
-        });
-    });
-
-    // 3. Animaciones MUY simples con GSAP (Fade-in limpios)
-    // Registrar el plugin ScrollTrigger
-    gsap.registerPlugin(ScrollTrigger);
-
-    // Animación de entrada para el Hero (Inicio)
-    gsap.fromTo('.animate-fade-in', 
-        { autoAlpha: 0, y: 20 }, 
-        { autoAlpha: 1, y: 0, duration: 1, ease: 'power2.out' }
+const page = document.querySelector("#page");
+const description = document.querySelector("meta[name=description]");
+const spanish = document.querySelector("#es");
+const english = {
+  body: page.cloneNode(true),
+  title: document.title,
+  description: description.content,
+};
+const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+function language(lang) {
+  const es = lang === "es";
+  const meta = es ? spanish.dataset : english;
+  document.documentElement.lang = lang;
+  document.title = meta.title;
+  description.content = meta.description;
+  page.replaceChildren(
+    ...(es ? spanish.content : english.body).cloneNode(true).childNodes,
+  );
+  try {
+    localStorage.setItem("portfolio-lang", lang);
+  } catch {}
+  highlight();
+}
+function highlight() {
+  const id =
+    [...document.querySelectorAll("main section")]
+      .filter((el) => el.getBoundingClientRect().top <= 190)
+      .at(-1)?.id || "inicio";
+  document
+    .querySelectorAll(".nav-links a")
+    .forEach((a) =>
+      a.classList.toggle("active", a.getAttribute("href") === "#" + id),
     );
-
-    gsap.fromTo('.animate-fade-in-delayed', 
-        { autoAlpha: 0, y: 20 }, 
-        { autoAlpha: 1, y: 0, duration: 1, ease: 'power2.out', delay: 0.3 }
-    );
-
-    // Animaciones al hacer scroll (ScrollTrigger)
-    // Seleccionar todos los elementos con la clase animate-on-scroll
-    const scrollElements = document.querySelectorAll('.animate-on-scroll');
-
-    scrollElements.forEach((el) => {
-        gsap.fromTo(el, 
-            { autoAlpha: 0, y: 30 },
-            { 
-                autoAlpha: 1, 
-                y: 0, 
-                duration: 0.8, 
-                ease: 'power2.out',
-                scrollTrigger: {
-                    trigger: el,
-                    start: "top 85%", // Inicia cuando la parte superior del elemento alcanza el 85% del viewport
-                    toggleActions: "play none none none" // Solo se reproduce una vez
-                }
-            }
-        );
-    });
+}
+function menu(open) {
+  const toggle = document.querySelector(".mobile-menu-btn");
+  toggle.classList.toggle("active", open);
+  toggle.setAttribute("aria-expanded", String(open));
+  document.querySelector("#menu").classList.toggle("open", open);
+}
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && document.querySelector("#menu.open")) {
+    menu(false);
+    document.querySelector(".mobile-menu-btn").focus();
+  }
 });
+page.addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  menu(!!b && b.matches(".mobile-menu-btn") && !document.querySelector("#menu.open"));
+  if (!b) return;
+  if (b.id === "lang-toggle") {
+    window.ScrollTrigger?.getAll().forEach((s) => s.kill());
+    language(document.documentElement.lang === "en" ? "es" : "en");
+    document.querySelector("#lang-toggle").focus({ preventScroll: true });
+    return;
+  }
+  if (!b.closest(".filters,.events")) return;
+  b.parentElement
+    .querySelectorAll("button")
+    .forEach((el) => el.setAttribute("aria-pressed", String(el === b)));
+  if (b.dataset.filter) {
+    const list = b.parentElement.nextElementSibling;
+    list
+      .querySelectorAll(".project")
+      .forEach(
+        (card) =>
+          (card.hidden =
+            b.dataset.filter !== "0" &&
+            !card.dataset.categories.split(" ").includes(b.dataset.filter)),
+      );
+    list.querySelector(".empty").hidden = !!list.querySelector(
+      ".project:not([hidden])",
+    );
+  } else {
+    document.querySelector(".flowhead span").textContent = b.textContent;
+    document.querySelectorAll(".pulse").forEach((p) =>
+      p.getAnimations().forEach((a) => {
+        a.cancel();
+        a.play();
+      }),
+    );
+  }
+});
+try {
+  if (localStorage.getItem("portfolio-lang") === "es") language("es");
+} catch {}
+highlight();
+window.addEventListener("scroll", highlight, { passive: true });
+if (window.gsap && window.ScrollTrigger && !reduced.matches && !location.hash) {
+  gsap.registerPlugin(ScrollTrigger);
+  gsap.from(".animate-fade-in,.animate-fade-in-delayed", {
+    opacity: 0,
+    y: 12,
+    duration: 0.55,
+    stagger: 0.1,
+  });
+  document.querySelectorAll(".animate-on-scroll").forEach((el) =>
+    gsap.from(el, {
+      opacity: 0,
+      y: 15,
+      duration: 0.45,
+      scrollTrigger: { trigger: el, start: "top 95%", once: true },
+    }),
+  );
+}
